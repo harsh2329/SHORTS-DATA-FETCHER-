@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Shorts Analyzer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f5; --bg3: #eeeeee;
+    --text: #111111; --text2: #555555; --text3: #888888;
+    --border: #e0e0e0; --accent: #ff0000; --accent2: #cc0000;
+    --green: #1a7a3c; --green-bg: #e6f4ec;
+    --amber: #7a5200; --amber-bg: #fff8e1;
+    --red: #a32d2d; --red-bg: #fdecea;
+    --blue: #0c447c; --blue-bg: #e6f1fb;
+    --radius: 8px; --radius-lg: 12px;
+    --font: system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a1a; --bg2: #242424; --bg3: #2e2e2e;
+      --text: #f0f0f0; --text2: #aaaaaa; --text3: #777777;
+      --border: #333333; --accent: #ff4444;
+      --green: #4caf7d; --green-bg: #0d2e1a;
+      --amber: #f0b429; --amber-bg: #2a1f00;
+      --red: #f09595; --red-bg: #2d1010;
+      --blue: #85b7eb; --blue-bg: #071d35;
+    }
+  }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+  .app { max-width: 1400px; margin: 0 auto; padding: 24px 16px; }
+
+  .top-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .logo { width: 32px; height: 22px; background: var(--accent); border-radius: 4px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .logo svg { fill: white; }
+  .top-bar h1 { font-size: 18px; font-weight: 600; color: var(--text); }
+  .top-bar span { font-size: 12px; color: var(--text3); }
+
+  .input-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; margin-bottom: 20px; }
+  .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  @media (max-width: 600px) { .input-row { grid-template-columns: 1fr; } }
+  label { font-size: 12px; color: var(--text2); font-weight: 500; display: block; margin-bottom: 4px; }
+  input[type="text"], input[type="number"], select {
+    width: 100%; padding: 9px 12px; border: 1px solid var(--border);
+    border-radius: var(--radius); background: var(--bg); color: var(--text);
+    font-size: 13px; font-family: var(--font); outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255,0,0,0.1); }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    padding: 9px 18px; border-radius: var(--radius); border: 1px solid var(--border);
+    font-size: 13px; font-weight: 500; cursor: pointer; font-family: var(--font);
+    background: var(--bg); color: var(--text); transition: all 0.15s;
+  }
+  button:hover { background: var(--bg3); }
+  .btn-primary { background: var(--accent); color: white; border-color: var(--accent2); }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-primary:disabled { background: var(--text3); border-color: var(--text3); cursor: not-allowed; }
+  .btn-green { background: var(--green-bg); color: var(--green); border-color: var(--green); }
+  .btn-green:hover { background: var(--green); color: white; }
+
+  .api-note { font-size: 12px; color: var(--text2); margin-top: 12px; padding: 10px 12px; background: var(--blue-bg); border-radius: var(--radius); border-left: 3px solid var(--blue); }
+  .api-note a { color: var(--blue); }
+
+  .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 20px; }
+  .stat-card { background: var(--bg2); border-radius: var(--radius); padding: 12px 14px; border: 1px solid var(--border); }
+  .stat-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+  .stat-val { font-size: 20px; font-weight: 600; color: var(--text); }
+  .stat-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+  .filter-bar select { width: auto; padding: 6px 10px; font-size: 12px; }
+  .filter-label { font-size: 12px; color: var(--text2); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+  thead { background: var(--bg2); position: sticky; top: 0; z-index: 2; }
+  th { padding: 10px 10px; text-align: left; font-weight: 600; color: var(--text2); font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; border-bottom: 1px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none; }
+  th:hover { color: var(--text); }
+  th .sort-arrow { margin-left: 4px; opacity: 0.4; font-size: 10px; }
+  th.sorted .sort-arrow { opacity: 1; color: var(--accent); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: top; word-break: break-word; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg2); }
+  .title-cell { font-weight: 500; }
+  .title-cell a { color: var(--accent); text-decoration: none; }
+  .title-cell a:hover { text-decoration: underline; }
+
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+  .badge-viral { background: var(--green-bg); color: var(--green); }
+  .badge-average { background: var(--amber-bg); color: var(--amber); }
+  .badge-flop { background: var(--red-bg); color: var(--red); }
+  .badge-info { background: var(--blue-bg); color: var(--blue); }
+  .badge-neutral { background: var(--bg3); color: var(--text2); }
+
+  .status { text-align: center; padding: 40px 20px; color: var(--text2); }
+  .status .icon { font-size: 32px; margin-bottom: 12px; }
+  .loader { display: inline-block; width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error { color: var(--red); background: var(--red-bg); padding: 12px 16px; border-radius: var(--radius); margin-bottom: 16px; font-size: 13px; }
+  .progress { height: 4px; background: var(--bg3); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+  .progress-bar { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s; }
+
+  .col-num { width: 36px; }
+  .col-title { width: 180px; }
+  .col-date { width: 90px; }
+  .col-time { width: 70px; }
+  .col-dur { width: 55px; }
+  .col-views { width: 75px; }
+  .col-likes { width: 65px; }
+  .col-cmt { width: 65px; }
+  .col-eng { width: 60px; }
+  .col-hook { width: 150px; }
+  .col-type { width: 80px; }
+  .col-topic { width: 100px; }
+  .col-emo { width: 90px; }
+  .col-cta { width: 75px; }
+  .col-viral { width: 70px; }
+
+  .hook-text { font-style: italic; color: var(--text2); font-size: 11px; }
+  .num-cell { font-variant-numeric: tabular-nums; }
+
+  .col-toggle { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .col-toggle-btn { padding: 3px 10px; border-radius: 12px; font-size: 11px; border: 1px solid var(--border); background: var(--bg); color: var(--text2); cursor: pointer; }
+  .col-toggle-btn.active { background: var(--bg3); color: var(--text); border-color: var(--text3); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="top-bar">
+    <div class="logo">
+      <svg viewBox="0 0 24 16" width="20" height="14"><path d="M23.5 2.5s-.3-2-1.2-2.8c-1.1-1.2-2.4-1.2-3-1.3C16.6-2 12 -2 12 -2s-4.6 0-7.3.4c-.6.1-1.9.1-3 1.3C.8.5.5 2.5.5 2.5S.2 4.8.2 7.1v2.2c0 2.3.3 4.5.3 4.5s.3 2 1.2 2.8c1.1 1.2 2.6 1.1 3.3 1.2C7.2 18 12 18 12 18s4.6 0 7.3-.3c.6-.1 1.9-.1 3-1.3.9-.8 1.2-2.8 1.2-2.8s.3-2.3.3-4.5V7.1c0-2.3-.3-4.6-.3-4.6z"/><path fill="#ff0000" d="M0 0h24v16H0z"/><path fill="white" d="M9.5 11.5v-7l6.5 3.5z"/></svg>
+    </div>
+    <div>
+      <h1>YouTube Shorts Analyzer</h1>
+      <span>Extract &amp; analyze latest Shorts — Excel-ready output</span>
+    </div>
+  </div>
+
+  <div class="input-card">
+    <div class="input-row">
+      <div>
+        <label>YouTube Data API v3 Key</label>
+        <input type="text" id="apiKey" placeholder="AIzaSy... (get from console.cloud.google.com)" />
+      </div>
+      <div>
+        <label>Channel URL or @Handle or Channel ID</label>
+        <input type="text" id="channelUrl" placeholder="@channelname  or  youtube.com/c/...  or  UCxxxxx" />
+      </div>
+    </div>
+    <div class="input-row">
+      <div>
+        <label>Max Shorts to fetch</label>
+        <select id="maxResults">
+          <option value="25">25 Shorts</option>
+          <option value="50" selected>50 Shorts</option>
+          <option value="75">75 Shorts</option>
+          <option value="100">100 Shorts</option>
+        </select>
+      </div>
+      <div>
+        <label>Sort results by</label>
+        <select id="sortBy">
+          <option value="date">Upload Date (newest)</option>
+          <option value="views">Views (highest)</option>
+          <option value="engagement">Engagement Rate</option>
+          <option value="virality">Virality Tag</option>
+        </select>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn-primary" id="fetchBtn" onclick="startFetch()">Fetch &amp; Analyze Shorts</button>
+      <button class="btn-green" id="exportBtn" onclick="exportCSV()" style="display:none">Export CSV (Excel)</button>
+      <button onclick="clearAll()">Clear</button>
+    </div>
+    <div id="progressWrap" style="display:none">
+      <div class="progress" style="margin-top:12px"><div class="progress-bar" id="progressBar" style="width:0%"></div></div>
+      <div style="font-size:11px; color:var(--text3); margin-top:4px;" id="progressText">Initializing...</div>
+    </div>
+    <div class="api-note">
+      <strong>How to get API key:</strong> Go to <a href="https://console.cloud.google.com/" target="_blank">console.cloud.google.com</a> → Create project → Enable "YouTube Data API v3" → Credentials → Create API Key. It's free (10,000 units/day quota).
+    </div>
+  </div>
+
+  <div id="errorBox" class="error" style="display:none"></div>
+
+  <div id="statsRow" class="stats-row" style="display:none">
+    <div class="stat-card"><div class="stat-label">Total Shorts</div><div class="stat-val" id="s-total">0</div></div>
+    <div class="stat-card"><div class="stat-label">Avg Views</div><div class="stat-val" id="s-avgviews">0</div></div>
+    <div class="stat-card"><div class="stat-label">Avg Engagement</div><div class="stat-val" id="s-avgeng">0%</div></div>
+    <div class="stat-card"><div class="stat-label">Viral Videos</div><div class="stat-val" id="s-viral">0</div><div class="stat-sub">over 100K views</div></div>
+    <div class="stat-card"><div class="stat-label">Top Category</div><div class="stat-val" id="s-topcat" style="font-size:14px">—</div></div>
+    <div class="stat-card"><div class="stat-label">Top Emotion</div><div class="stat-val" id="s-topemo" style="font-size:14px">—</div></div>
+  </div>
+
+  <div id="tableSection" style="display:none">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+      <div style="font-size:13px; font-weight:500; color:var(--text);">Results</div>
+      <div class="filter-bar">
+        <span class="filter-label">Filter:</span>
+        <select id="filterViral" onchange="applyFilters()">
+          <option value="">All virality</option>
+          <option value="Viral">Viral</option>
+          <option value="Average">Average</option>
+          <option value="Flop">Flop</option>
+        </select>
+        <select id="filterType" onchange="applyFilters()">
+          <option value="">All types</option>
+          <option value="Talking">Talking</option>
+          <option value="Text">Text</option>
+          <option value="Podcast">Podcast</option>
+          <option value="Meme">Meme</option>
+        </select>
+        <select id="filterEmo" onchange="applyFilters()">
+          <option value="">All emotions</option>
+          <option value="Motivation">Motivation</option>
+          <option value="Fear">Fear</option>
+          <option value="Informational">Informational</option>
+          <option value="Urgency">Urgency</option>
+        </select>
+        <input type="text" id="searchBox" placeholder="Search title..." style="width:140px; padding:6px 10px; font-size:12px;" oninput="applyFilters()" />
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="dataTable">
+        <thead>
+          <tr>
+            <th class="col-num">#</th>
+            <th class="col-title" onclick="sortTable('title')"># Title <span class="sort-arrow">↕</span></th>
+            <th class="col-date" onclick="sortTable('date')">Date <span class="sort-arrow">↕</span></th>
+            <th class="col-time">Time</th>
+            <th class="col-dur" onclick="sortTable('duration')">Dur(s) <span class="sort-arrow">↕</span></th>
+            <th class="col-views" onclick="sortTable('views')">Views <span class="sort-arrow">↕</span></th>
+            <th class="col-likes" onclick="sortTable('likes')">Likes <span class="sort-arrow">↕</span></th>
+            <th class="col-cmt" onclick="sortTable('comments')">Comments <span class="sort-arrow">↕</span></th>
+            <th class="col-eng" onclick="sortTable('engagement')">Eng% <span class="sort-arrow">↕</span></th>
+            <th class="col-hook">Hook</th>
+            <th class="col-type">Content Type</th>
+            <th class="col-topic">Topic</th>
+            <th class="col-emo">Emotion</th>
+            <th class="col-cta">CTA</th>
+            <th class="col-viral" onclick="sortTable('virality')">Virality <span class="sort-arrow">↕</span></th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div style="font-size:11px; color:var(--text3); margin-top:8px;" id="rowCount"></div>
+  </div>
+
+  <div id="statusBox" class="status">
+    <div class="icon">🎬</div>
+    <div style="font-size:14px; font-weight:500; margin-bottom:4px;">Enter your API Key and Channel URL</div>
+    <div style="font-size:12px;">Fetch up to 100 Shorts with full analytics</div>
+  </div>
+</div>
+
+<script>
+let allData = [];
+let sortCol = 'date';
+let sortAsc = false;
+
+function showError(msg) {
+  const el = document.getElementById('errorBox');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function hideError() { document.getElementById('errorBox').style.display = 'none'; }
+function setProgress(pct, txt) {
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('progressText').textContent = txt;
+}
+
+async function startFetch() {
+  hideError();
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const channelInput = document.getElementById('channelUrl').value.trim();
+  const maxResults = parseInt(document.getElementById('maxResults').value);
+
+  if (!apiKey) { showError('Please enter your YouTube Data API v3 key.'); return; }
+  if (!channelInput) { showError('Please enter a channel URL or handle.'); return; }
+
+  document.getElementById('fetchBtn').disabled = true;
+  document.getElementById('progressWrap').style.display = 'block';
+  document.getElementById('statusBox').innerHTML = '<div class="loader"></div><div>Fetching data...</div>';
+  document.getElementById('statsRow').style.display = 'none';
+  document.getElementById('tableSection').style.display = 'none';
+  document.getElementById('exportBtn').style.display = 'none';
+  setProgress(5, 'Resolving channel ID...');
+
+  try {
+    const channelId = await resolveChannelId(apiKey, channelInput);
+    if (!channelId) throw new Error('Could not find channel. Check the URL or handle and try again.');
+
+    setProgress(15, 'Found channel. Fetching uploads playlist...');
+    const uploadsPlaylistId = await getUploadsPlaylist(apiKey, channelId);
+    if (!uploadsPlaylistId) throw new Error('Could not retrieve uploads playlist.');
+
+    setProgress(25, 'Fetching video list...');
+    const videoIds = await fetchVideoIds(apiKey, uploadsPlaylistId, maxResults * 3);
+
+    setProgress(45, `Got ${videoIds.length} videos. Filtering Shorts...`);
+    const videoDetails = await fetchVideoDetails(apiKey, videoIds);
+
+    setProgress(65, 'Filtering and classifying Shorts...');
+    const shorts = videoDetails.filter(v => v.duration <= 60 && v.duration > 0).slice(0, maxResults);
+
+    if (shorts.length === 0) throw new Error('No Shorts found on this channel (videos <= 60 seconds).');
+
+    setProgress(80, 'Analyzing content patterns...');
+    allData = shorts.map((v, i) => enrichData(v, i));
+
+    setProgress(95, 'Building table...');
+    renderStats();
+    renderTable(allData);
+    sortTable(document.getElementById('sortBy').value === 'date' ? 'date' :
+              document.getElementById('sortBy').value === 'views' ? 'views' :
+              document.getElementById('sortBy').value === 'engagement' ? 'engagement' : 'virality');
+
+    document.getElementById('statsRow').style.display = 'grid';
+    document.getElementById('tableSection').style.display = 'block';
+    document.getElementById('exportBtn').style.display = 'inline-block';
+    document.getElementById('statusBox').style.display = 'none';
+    setProgress(100, 'Done!');
+    setTimeout(() => { document.getElementById('progressWrap').style.display = 'none'; }, 1500);
+
+  } catch (e) {
+    showError('Error: ' + e.message);
+    document.getElementById('statusBox').innerHTML = '<div style="font-size:28px;">⚠️</div><div>' + e.message + '</div>';
+  }
+  document.getElementById('fetchBtn').disabled = false;
+}
+
+async function resolveChannelId(apiKey, input) {
+  let handle = '';
+  if (input.startsWith('UC') && input.length > 20) return input;
+  const handleMatch = input.match(/@([\w.-]+)/);
+  if (handleMatch) handle = '@' + handleMatch[1];
+  const customMatch = input.match(/\/(c|channel|user)\/([\w.-]+)/);
+  if (customMatch) {
+    if (customMatch[1] === 'channel') return customMatch[2];
+    handle = customMatch[2];
+  }
+  if (!handle && !input.includes('/')) handle = input.startsWith('@') ? input : '@' + input;
+
+  if (handle) {
+    const r = await apiGet(apiKey, 'channels', { forHandle: handle.replace('@',''), part: 'id' });
+    if (r.items && r.items.length) return r.items[0].id;
+    const r2 = await apiGet(apiKey, 'search', { q: handle, type: 'channel', part: 'snippet', maxResults: 1 });
+    if (r2.items && r2.items.length) return r2.items[0].snippet.channelId;
+  }
+  return null;
+}
+
+async function getUploadsPlaylist(apiKey, channelId) {
+  const r = await apiGet(apiKey, 'channels', { id: channelId, part: 'contentDetails' });
+  return r.items?.[0]?.contentDetails?.relatedPlaylists?.uploads || null;
+}
+
+async function fetchVideoIds(apiKey, playlistId, maxCount) {
+  let ids = [], pageToken = '', fetched = 0;
+  while (fetched < maxCount) {
+    const params = { playlistId, part: 'contentDetails', maxResults: 50 };
+    if (pageToken) params.pageToken = pageToken;
+    const r = await apiGet(apiKey, 'playlistItems', params);
+    if (!r.items) break;
+    r.items.forEach(item => ids.push(item.contentDetails.videoId));
+    fetched += r.items.length;
+    pageToken = r.nextPageToken || '';
+    if (!pageToken) break;
+  }
+  return ids;
+}
+
+async function fetchVideoDetails(apiKey, ids) {
+  const results = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50).join(',');
+    const r = await apiGet(apiKey, 'videos', { id: chunk, part: 'snippet,statistics,contentDetails' });
+    if (r.items) {
+      r.items.forEach(item => {
+        const dur = parseISO8601(item.contentDetails?.duration || 'PT0S');
+        const pub = item.snippet?.publishedAt || '';
+        results.push({
+          id: item.id,
+          title: item.snippet?.title || '',
+          description: item.snippet?.description || '',
+          publishedAt: pub,
+          duration: dur,
+          views: parseInt(item.statistics?.viewCount || 0),
+          likes: parseInt(item.statistics?.likeCount || 0),
+          comments: parseInt(item.statistics?.commentCount || 0),
+        });
+      });
+    }
+  }
+  return results;
+}
+
+function parseISO8601(dur) {
+  const m = dur.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!m) return 0;
+  return (parseInt(m[1]||0)*3600) + (parseInt(m[2]||0)*60) + parseInt(m[3]||0);
+}
+
+async function apiGet(apiKey, endpoint, params) {
+  const base = 'https://www.googleapis.com/youtube/v3/' + endpoint;
+  const p = new URLSearchParams({ ...params, key: apiKey });
+  const r = await fetch(base + '?' + p.toString());
+  const data = await r.json();
+  if (data.error) throw new Error(data.error.message || 'API Error');
+  return data;
+}
+
+function enrichData(v, idx) {
+  const eng = v.views > 0 ? ((v.likes + v.comments) / v.views * 100) : 0;
+  const pub = new Date(v.publishedAt);
+  const dateStr = pub.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' });
+  const timeStr = pub.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+  const title = v.title.toLowerCase();
+  const desc = (v.description || '').toLowerCase().substring(0, 300);
+
+  const contentType = detectContentType(title, desc);
+  const topic = detectTopic(title, desc);
+  const emotion = detectEmotion(title, desc);
+  const cta = detectCTA(title, desc);
+  const virality = v.views >= 500000 ? 'Viral' : v.views >= 50000 ? 'Average' : 'Flop';
+  const hook = extractHook(v.description, v.title);
+
+  return {
+    num: idx + 1,
+    title: v.title,
+    url: 'https://youtu.be/' + v.id,
+    date: dateStr,
+    time: timeStr,
+    duration: v.duration,
+    views: v.views,
+    likes: v.likes,
+    comments: v.comments,
+    engagement: eng,
+    hook: hook,
+    contentType: contentType,
+    topic: topic,
+    emotion: emotion,
+    cta: cta,
+    virality: virality,
+    _raw_date: pub.getTime(),
+    _raw_views: v.views,
+    _raw_eng: eng,
+  };
+}
+
+function detectContentType(title, desc) {
+  if (/podcast|interview|conversation|talk|chat/.test(title + desc)) return 'Podcast';
+  if (/meme|funny|lol|comedy|joke|bhai|yaar|toh|wtf/.test(title + desc)) return 'Meme';
+  if (/text|facts|did you know|tip|trick|hack|steps|list/.test(title)) return 'Text';
+  return 'Talking';
+}
+
+function detectTopic(title, desc) {
+  const t = title + ' ' + desc;
+  if (/job|hiring|salary|career|placement|interview|resume|fresher|naukri/.test(t)) return 'Jobs/Career';
+  if (/coding|programming|python|java|react|dsa|leetcode|algorithm|code/.test(t)) return 'Coding';
+  if (/motivation|success|mindset|hustle|grind|inspire/.test(t)) return 'Motivation';
+  if (/money|income|earn|paise|kamao|revenue|profit|finance/.test(t)) return 'Finance';
+  if (/tech|ai|startup|product|app|software|gadget/.test(t)) return 'Tech';
+  if (/news|update|latest|breaking|2025|trend/.test(t)) return 'News/Trends';
+  if (/youtube|social media|content|vlog|channel/.test(t)) return 'YouTube/Creator';
+  if (/study|exam|college|university|education|student/.test(t)) return 'Education';
+  return 'General';
+}
+
+function detectEmotion(title, desc) {
+  const t = title + ' ' + desc;
+  if (/fear|warning|danger|mistake|avoid|wrong|don't|never|risk|loss/.test(t)) return 'Fear';
+  if (/now|hurry|limited|last chance|deadline|fast|quick|today only/.test(t)) return 'Urgency';
+  if (/motivat|inspire|dream|achieve|success|believe|you can|power/.test(t)) return 'Motivation';
+  return 'Informational';
+}
+
+function detectCTA(title, desc) {
+  if (/subscribe|press bell|hit bell|join/.test(title + desc)) return 'Subscribe';
+  if (/comment|tell me|let me know|share|thoughts/.test(title + desc)) return 'Comment';
+  return 'None';
+}
+
+function extractHook(desc, title) {
+  if (!desc) return title.substring(0, 60) + '...';
+  const lines = desc.split('\n').map(l => l.trim()).filter(l => l.length > 10);
+  if (lines.length > 0) return lines[0].substring(0, 80) + (lines[0].length > 80 ? '...' : '');
+  return title.substring(0, 60) + '...';
+}
+
+function fmtNum(n) {
+  if (n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n/1000).toFixed(1) + 'K';
+  return n.toString();
+}
+
+function renderStats() {
+  const data = allData;
+  const avgViews = Math.round(data.reduce((s,v) => s + v.views, 0) / data.length);
+  const avgEng = (data.reduce((s,v) => s + v.engagement, 0) / data.length).toFixed(2);
+  const viral = data.filter(v => v.virality === 'Viral').length;
+
+  const catCount = {}; data.forEach(v => catCount[v.topic] = (catCount[v.topic]||0)+1);
+  const topCat = Object.entries(catCount).sort((a,b) => b[1]-a[1])[0]?.[0] || '—';
+  const emoCount = {}; data.forEach(v => emoCount[v.emotion] = (emoCount[v.emotion]||0)+1);
+  const topEmo = Object.entries(emoCount).sort((a,b) => b[1]-a[1])[0]?.[0] || '—';
+
+  document.getElementById('s-total').textContent = data.length;
+  document.getElementById('s-avgviews').textContent = fmtNum(avgViews);
+  document.getElementById('s-avgeng').textContent = avgEng + '%';
+  document.getElementById('s-viral').textContent = viral;
+  document.getElementById('s-topcat').textContent = topCat;
+  document.getElementById('s-topemo').textContent = topEmo;
+}
+
+function renderTable(data) {
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+  data.forEach((v, i) => {
+    const vTag = v.virality === 'Viral' ? 'badge-viral' : v.virality === 'Average' ? 'badge-average' : 'badge-flop';
+    const emoTag = v.emotion === 'Fear' ? 'badge-neutral' : v.emotion === 'Urgency' ? 'badge-average' : v.emotion === 'Motivation' ? 'badge-viral' : 'badge-info';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="num-cell" style="color:var(--text3)">${i+1}</td>
+      <td class="title-cell"><a href="${v.url}" target="_blank">${escHtml(v.title.substring(0,60))}${v.title.length>60?'…':''}</a></td>
+      <td class="num-cell">${v.date}</td>
+      <td class="num-cell" style="color:var(--text3)">${v.time}</td>
+      <td class="num-cell">${v.duration}s</td>
+      <td class="num-cell">${fmtNum(v.views)}</td>
+      <td class="num-cell">${fmtNum(v.likes)}</td>
+      <td class="num-cell">${fmtNum(v.comments)}</td>
+      <td class="num-cell">${v.engagement.toFixed(2)}%</td>
+      <td class="hook-text">${escHtml(v.hook)}</td>
+      <td><span class="badge badge-info">${v.contentType}</span></td>
+      <td style="font-size:11px; color:var(--text2)">${v.topic}</td>
+      <td><span class="badge ${emoTag}">${v.emotion}</span></td>
+      <td style="font-size:11px; color:var(--text2)">${v.cta}</td>
+      <td><span class="badge ${vTag}">${v.virality}</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('rowCount').textContent = `Showing ${data.length} Shorts`;
+}
+
+function applyFilters() {
+  const viral = document.getElementById('filterViral').value;
+  const type = document.getElementById('filterType').value;
+  const emo = document.getElementById('filterEmo').value;
+  const search = document.getElementById('searchBox').value.toLowerCase();
+  let filtered = allData.filter(v => {
+    if (viral && v.virality !== viral) return false;
+    if (type && v.contentType !== type) return false;
+    if (emo && v.emotion !== emo) return false;
+    if (search && !v.title.toLowerCase().includes(search)) return false;
+    return true;
+  });
+  renderTable(filtered);
+}
+
+function sortTable(col) {
+  if (sortCol === col) sortAsc = !sortAsc;
+  else { sortCol = col; sortAsc = col === 'title'; }
+  document.querySelectorAll('th').forEach(th => th.classList.remove('sorted'));
+
+  const keyMap = { title: 'title', date: '_raw_date', duration: 'duration', views: '_raw_views', likes: 'likes', comments: 'comments', engagement: '_raw_eng', virality: 'virality' };
+  const key = keyMap[col] || col;
+  allData.sort((a, b) => {
+    let av = a[key], bv = b[key];
+    if (col === 'virality') { const o = {Viral:2,Average:1,Flop:0}; av = o[av]||0; bv = o[bv]||0; }
+    if (typeof av === 'string') return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+    return sortAsc ? av - bv : bv - av;
+  });
+  applyFilters();
+}
+
+function exportCSV() {
+  const headers = ['#','Title','URL','Upload Date','Upload Time','Duration(s)','Views','Likes','Comments','Engagement%','Hook','Content Type','Topic Category','Emotion Trigger','CTA Used','Virality Tag'];
+  const rows = allData.map(v => [
+    v.num, csvEsc(v.title), v.url, v.date, v.time, v.duration,
+    v.views, v.likes, v.comments, v.engagement.toFixed(2),
+    csvEsc(v.hook), v.contentType, v.topic, v.emotion, v.cta, v.virality
+  ]);
+  const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'youtube_shorts_analysis.csv';
+  a.click();
+}
+
+function csvEsc(s) { return String(s || '').replace(/"/g, '""'); }
+function escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function clearAll() {
+  allData = [];
+  document.getElementById('tableSection').style.display = 'none';
+  document.getElementById('statsRow').style.display = 'none';
+  document.getElementById('exportBtn').style.display = 'none';
+  document.getElementById('errorBox').style.display = 'none';
+  document.getElementById('progressWrap').style.display = 'none';
+  document.getElementById('statusBox').style.display = 'block';
+  document.getElementById('statusBox').innerHTML = '<div class="icon">🎬</div><div style="font-size:14px; font-weight:500; margin-bottom:4px;">Enter your API Key and Channel URL</div><div style="font-size:12px;">Fetch up to 100 Shorts with full analytics</div>';
+  document.getElementById('channelUrl').value = '';
+}
+</script>
+</body>
+</html>
